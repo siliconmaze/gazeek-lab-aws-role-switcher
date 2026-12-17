@@ -33,7 +33,8 @@ if aws cognito-idp admin-get-user --region "$region" --user-pool-id "$pool" --us
   echo "$user already exists (password in $secret_file)"
 else
   # 20 random characters plus one of each kind the password policy asks for. Never printed, never in Terraform state.
-  pw="$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 20)aZ9!"
+  # (|| true: head stops reading early, so tr ends on a broken pipe, which pipefail would treat as a failure.)
+  pw="$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom 2>/dev/null | head -c 20 || true)aZ9!"
   aws cognito-idp admin-create-user --region "$region" --user-pool-id "$pool" --username "$user" --message-action SUPPRESS >/dev/null
   aws cognito-idp admin-set-user-password --region "$region" --user-pool-id "$pool" --username "$user" --password "$pw" --permanent
   aws cognito-idp admin-add-user-to-group --region "$region" --user-pool-id "$pool" --username "$user" --group-name developers
