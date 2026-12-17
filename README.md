@@ -115,6 +115,14 @@ scripts/check-secrets.sh   run before every commit (also the pre-commit hook in 
 Everything account-specific stays local: copy each `*.example` file without `.example` and fill it in. The repo holds
 no secrets and no account numbers; GitHub Actions signs in with OIDC, so GitHub stores no AWS keys.
 
+One thing to check first: GitHub repositories created after 15 Jul 2026 sign in with an immutable OIDC subject,
+`repo:OWNER@OWNER-ID/REPO@REPO-ID`, and a trust policy that names only `repo:OWNER/REPO` never matches it. Copy the
+form your repo uses into `github_subject_prefix` (Terraform) or `GitHubSubjectPrefix` (CloudFormation):
+
+```bash
+gh api repos/OWNER/REPO/actions/oidc/customization/sub --jq .sub_claim_prefix
+```
+
 ```bash
 cd infra && ./deploy.sh      # demo roles, portal, web build and upload
 ./teardown.sh                # removes everything again

@@ -20,6 +20,17 @@ variable "github_repo" {
   default = "gazeek-lab-aws-role-switcher"
 }
 
+variable "github_subject_prefix" {
+  description = <<-EOT
+    The start of the repo's OIDC subject, exactly as GitHub reports it:
+      gh api repos/OWNER/REPO/actions/oidc/customization/sub --jq .sub_claim_prefix
+    A repo created after 15 Jul 2026 uses the immutable form repo:OWNER@OWNER-ID/REPO@REPO-ID, which a name-only
+    trust policy never matches. Empty means the older name-only form repo:OWNER/REPO.
+  EOT
+  type        = string
+  default     = ""
+}
+
 variable "github_environment" {
   description = "The GitHub environment whose jobs may deploy. Give it required reviewers in the repo's settings."
   type        = string
@@ -45,6 +56,7 @@ variable "state_key_prefix" {
 locals {
   oidc_url     = "token.actions.githubusercontent.com"
   repo         = "${var.github_owner}/${var.github_repo}"
+  sub_prefix   = var.github_subject_prefix != "" ? var.github_subject_prefix : "repo:${local.repo}"
   boundary_arn = "arn:${local.arn}:iam::${local.account}:policy/${var.prefix}-boundary"
   ci_roles     = "arn:${local.arn}:iam::${local.account}:role/${var.prefix}-gha-*"
   state_arn    = "arn:${local.arn}:s3:::${var.state_bucket}"
@@ -68,8 +80,8 @@ locals {
 
 data "aws_iam_policy_document" "trust" {
   for_each = {
-    deploy = "repo:${local.repo}:environment:${var.github_environment}"
-    plan   = "repo:${local.repo}:pull_request"
+    deploy = "${local.sub_prefix}:environment:${var.github_environment}"
+    plan   = "${local.sub_prefix}:pull_request"
   }
   statement {
     actions = ["sts:AssumeRoleWithWebIdentity"]
