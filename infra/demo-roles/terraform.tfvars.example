@@ -1,0 +1,7 @@
+# Copy to terraform.tfvars (gitignored).
+region = "eu-west-2"
+prefix = "gazeek-dev-role-switcher"
+# Let the part 3 local tool assume the demo roles too (an exact ARN; IAM Identity Center roles include their path):
+# extra_trusted_principal_arns = ["arn:aws:iam::111122223333:role/aws-reserved/sso.amazonaws.com/eu-west-2/AWSReservedSSO_Developer_0123456789abcdef"]
+# After github-oidc is applied:
+# permissions_boundary_arn = "arn:aws:iam::111122223333:policy/gazeek-dev-role-switcher-boundary"

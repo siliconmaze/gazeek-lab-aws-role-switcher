@@ -1,0 +1,9 @@
+# Copy to terraform.tfvars (gitignored).
+region             = "eu-west-2"
+prefix             = "gazeek-dev-role-switcher"
+github_owner       = "siliconmaze"
+github_repo        = "gazeek-lab-aws-role-switcher"
+github_environment = "dev"
+state_bucket       = "my-terraform-state-111122223333-eu-west-2"
+# false if the account already has token.actions.githubusercontent.com (aws iam list-open-id-connect-providers)
+create_oidc_provider = true

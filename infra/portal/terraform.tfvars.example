@@ -1,0 +1,6 @@
+# Copy to terraform.tfvars (gitignored).
+region     = "eu-west-2"
+prefix     = "gazeek-dev-role-switcher"
+local_port = 5187
+# After github-oidc is applied:
+# permissions_boundary_arn = "arn:aws:iam::111122223333:policy/gazeek-dev-role-switcher-boundary"

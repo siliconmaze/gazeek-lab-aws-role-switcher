@@ -1,0 +1,4 @@
+# The function itself needs only boto3, which the Lambda Python runtime already has.
+boto3>=1.35
+pytest>=8
+moto[sts]>=5

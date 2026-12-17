@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>awsr: AWS role switcher</title>
+<style>
+:root{
+  --bg:#0b1020; --panel:#111833; --panel2:#0f172a; --line:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --dim:#64748b;
+  --accent:#818cf8; --prod:#ef4444; --staging:#f59e0b; --dev:#22c55e; --sandbox:#38bdf8; --other:#94a3b8;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 ui-sans-serif,-apple-system,"Segoe UI",Inter,Roboto,sans-serif}
+button{font:inherit;cursor:pointer}
+.wrap{max-width:1180px;margin:0 auto;padding:20px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+.logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#6366f1,#22d3ee);display:grid;place-items:center;font-weight:800;color:#0b1020}
+.brand h1{margin:0;font-size:18px;letter-spacing:.2px}
+.brand p{margin:0;color:var(--dim);font-size:13px}
+.spacer{flex:1}
+.local{font-size:12px;color:var(--muted);border:1px solid var(--line);padding:4px 10px;border-radius:999px}
+.local b{color:var(--dev)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:18px;align-items:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px}
+.session{padding:18px;position:sticky;top:20px}
+.session.empty .who{color:var(--dim)}
+.badge{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:12px;letter-spacing:.6px;text-transform:uppercase;padding:4px 10px;border-radius:999px;color:#0b1020}
+.who{margin:12px 0 2px;font-size:17px;font-weight:650;word-break:break-all}
+.meta{color:var(--muted);font-size:13px;word-break:break-all}
+.timer{margin:16px 0 6px;display:flex;align-items:baseline;gap:8px}
+.timer .t{font-variant-numeric:tabular-nums;font-size:34px;font-weight:750;letter-spacing:.5px}
+.timer .l{color:var(--dim);font-size:13px}
+.bar{height:6px;background:var(--panel2);border-radius:999px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .8s linear}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
+.btn{border:1px solid #334155;background:var(--panel2);color:var(--text);border-radius:10px;padding:9px 12px;font-weight:600}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:#4f46e5;border-color:#4f46e5}
+.btn.danger{background:transparent;color:var(--muted)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.prod-warn{display:none;margin-top:14px;padding:10px 12px;border-radius:10px;background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.45);color:#fecaca;font-size:13px}
+.session.is-prod{border-color:var(--prod);box-shadow:0 0 0 1px var(--prod),0 0 40px rgba(239,68,68,.15)}
+.session.is-prod .prod-warn{display:block}
+.search{display:flex;gap:10px;margin-bottom:14px}
+.search input{flex:1;background:var(--panel2);border:1px solid #334155;color:var(--text);border-radius:12px;padding:12px 14px;font:inherit}
+.search input:focus{outline:none;border-color:var(--accent)}
+.group{margin-bottom:16px}
+.group h2{display:flex;align-items:center;gap:10px;margin:0 0 8px;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--muted)}
+.group h2 .dot{width:10px;height:10px;border-radius:50%}
+.group h2 .n{color:var(--dim);font-weight:500}
+.list{display:grid;gap:8px}
+.row{display:grid;grid-template-columns:6px minmax(0,1fr) auto;gap:14px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px 12px 0;overflow:hidden}
+.row .stripe{height:100%;min-height:44px;border-radius:0 4px 4px 0}
+.row .name{font-weight:650}
+.row .sub{color:var(--muted);font-size:13px;display:flex;flex-wrap:wrap;gap:4px 12px}
+.chip{font-size:11px;color:var(--muted);border:1px solid #334155;border-radius:6px;padding:1px 6px}
+.row.active{border-color:var(--accent)}
+.row.prod .name{color:#fecaca}
+.empty-list{color:var(--dim);padding:30px;text-align:center}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#1e293b;border:1px solid #334155;color:var(--text);padding:10px 16px;border-radius:12px;max-width:92vw;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+.toast.err{border-color:var(--prod)}
+dialog{background:var(--panel);color:var(--text);border:1px solid #334155;border-radius:16px;padding:20px;width:min(380px,92vw)}
+dialog::backdrop{background:rgba(2,6,23,.7)}
+dialog input{width:100%;margin:12px 0;background:var(--panel2);border:1px solid #334155;color:var(--text);border-radius:10px;padding:10px;font:inherit;letter-spacing:4px}
+.foot{color:var(--dim);font-size:12px;margin-top:20px}
+.foot a{color:var(--muted)}
+@media (max-width:860px){
+  .grid{grid-template-columns:1fr}
+  .session{position:static;order:-1}
+  .wrap{padding:14px}
+  .local{display:none}
+  .timer .t{font-size:28px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">aw</div>
+    <div class="brand"><h1>awsr</h1><p>AWS role switcher, on your machine</p></div>
+    <div class="spacer"></div>
+    <div class="local"><b>&#9679;</b> 127.0.0.1 only</div>
+  </header>
+  <div class="grid">
+    <main>
+      <div class="search"><input id="q" type="search" placeholder="Search profiles" autocomplete="off" aria-label="Search profiles"></div>
+      <div id="groups"></div>
+    </main>
+    <aside class="card session empty" id="session" aria-live="polite">
+      <span class="badge" id="s-badge" style="background:var(--other)">No role</span>
+      <div class="who" id="s-who">Pick a profile and press Assume</div>
+      <div class="meta" id="s-meta">Your profiles come from ~/.aws/config.</div>
+      <div class="timer"><span class="t" id="s-timer">--:--</span><span class="l">left</span></div>
+      <div class="bar"><i id="s-bar"></i></div>
+      <div class="prod-warn">You are in <b>production</b>. Every command in a shell with these exports runs against it.</div>
+      <div class="actions">
+        <button class="btn primary" id="b-console" disabled>Open console</button>
+        <button class="btn" id="b-copy" disabled>Copy exports</button>
+        <button class="btn" id="b-who" disabled>Who am I</button>
+        <button class="btn danger" id="b-clear" disabled>Forget role</button>
+      </div>
+    </aside>
+  </div>
+  <p class="foot">Credentials stay in this process and the AWS CLI's own caches. Keys are never shown here. <a href="https://gazeek.com/blog/aws-role-switcher-cli" rel="noreferrer">How it works</a></p>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<dialog id="mfa">
+  <form method="dialog" id="mfa-form">
+    <b>MFA code</b>
+    <div class="meta" id="mfa-for"></div>
+    <input id="mfa-code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="123456">
+    <div class="actions"><button class="btn" value="cancel" type="button" id="mfa-cancel">Cancel</button><button class="btn primary" value="ok">Assume</button></div>
+  </form>
+</dialog>
+<script>
+(() => {
+  const ENV = {prod:"Production", staging:"Staging", dev:"Development", sandbox:"Sandbox", other:"Other"};
+  const h = location.hash.match(/t=([\w-]+)/);
+  if (h) { sessionStorage.setItem("awsr-token", h[1]); history.replaceState(null, "", "/"); }
+  const token = sessionStorage.getItem("awsr-token") || "";
+  const $ = id => document.getElementById(id);
+  let profiles = [], status = {active:false}, expiresAt = null, total = 3600;
+
+  async function api(path, body) {
+    const opt = {headers: {"X-Awsr-Token": token}};
+    if (body !== undefined) { opt.method = "POST"; opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
+    const r = await fetch(path, opt);
+    const data = await r.json().catch(() => ({}));
+    return {ok: r.ok, code: r.status, data};
+  }
+  function toast(msg, err) { const t = $("toast"); t.textContent = msg; t.className = "toast show" + (err ? " err" : ""); clearTimeout(t._h); t._h = setTimeout(() => t.className = "toast", 3200); }
+  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+  function render() {
+    const q = $("q").value.toLowerCase().split(/\s+/).filter(Boolean);
+    const shown = profiles.filter(p => q.every(w => [p.name, p.env, p.account, p.role, p.region, p.kind].join(" ").toLowerCase().includes(w)));
+    const box = $("groups"); box.replaceChildren();
+    if (!shown.length) { box.append(el("div", "empty-list", token ? "No profiles match." : "Open the link that awsr-py web printed: it carries this run's key.")); return; }
+    const groups = {};
+    shown.forEach(p => (groups[p.env] = groups[p.env] || []).push(p));
+    Object.keys(ENV).filter(e => groups[e]).forEach(env => {
+      const g = el("section", "group"), h2 = el("h2"), dot = el("span", "dot");
+      dot.style.background = groups[env][0].colour; h2.append(dot, ENV[env], el("span", "n", String(groups[env].length)));
+      const list = el("div", "list");
+      groups[env].forEach(p => {
+        const row = el("div", "row" + (p.env === "prod" ? " prod" : "") + (status.active && status.profile === p.name ? " active" : ""));
+        const stripe = el("div", "stripe"); stripe.style.background = p.colour;
+        const mid = el("div"), sub = el("div", "sub");
+        mid.append(el("div", "name", p.name), sub);
+        if (p.account) sub.append(el("span", "", p.account));
+        sub.append(el("span", "", p.role || p.kind));
+        if (p.region) sub.append(el("span", "", p.region));
+        sub.append(el("span", "chip", {sso:"Identity Center", assume: p.chained ? "role chain" : "assume role", process:"process", base:"base keys"}[p.kind]));
+        if (p.mfa_serial) sub.append(el("span", "chip", "MFA"));
+        const b = el("button", "btn" + (p.env === "prod" ? "" : " primary"), "Assume");
+        b.onclick = () => assume(p);
+        row.append(stripe, mid, b); list.append(row);
+      });
+      g.append(h2, list); box.append(g);
+    });
+  }
+
+  function showStatus(s) {
+    status = s; const box = $("session"), on = !!s.active;
+    box.classList.toggle("empty", !on); box.classList.toggle("is-prod", on && s.env === "prod");
+    ["b-console","b-copy","b-who","b-clear"].forEach(id => $(id).disabled = !on);
+    const p = profiles.find(x => x.name === s.profile);
+    $("s-badge").textContent = on ? (ENV[s.env] || "Other") + " · " + s.profile : "No role";
+    $("s-badge").style.background = on && p ? p.colour : "var(--other)";
+    $("s-who").textContent = on ? s.principal : "Pick a profile and press Assume";
+    $("s-meta").textContent = on ? `Account ${s.account}  ·  key ${s.maskedKey}${s.region ? "  ·  " + s.region : ""}` : "Your profiles come from ~/.aws/config.";
+    expiresAt = on && s.secondsLeft != null ? Date.now() + s.secondsLeft * 1000 : null;
+    total = Math.max(s.secondsLeft || 3600, 900);
+    tick(); render();
+  }
+  function tick() {
+    if (!expiresAt) { $("s-timer").textContent = status.active ? "no expiry" : "--:--"; $("s-bar").style.width = "0"; return; }
+    const left = Math.max(0, Math.round((expiresAt - Date.now()) / 1000));
+    const hh = Math.floor(left / 3600), mm = Math.floor(left % 3600 / 60), ss = left % 60;
+    $("s-timer").textContent = (hh ? hh + ":" + String(mm).padStart(2, "0") : mm) + ":" + String(ss).padStart(2, "0");
+    $("s-timer").style.color = left < 600 ? "var(--prod)" : "";
+    const bar = $("s-bar"); bar.style.width = (100 * left / total).toFixed(1) + "%"; bar.style.background = left < 600 ? "var(--prod)" : "var(--accent)";
+  }
+
+  async function assume(p, mfaCode) {
+    toast("Assuming " + p.name + "...");
+    const r = await api("/api/assume", {profile: p.name, mfaCode});
+    if (r.ok) { showStatus(r.data); toast("You are now " + r.data.principal); return; }
+    if (r.data.needsMfa) return askMfa(p);
+    if (r.data.needsSsoLogin) {
+      toast("Signing in to IAM Identity Center: finish in the browser tab that opens");
+      const s = await api("/api/sso-login", {profile: p.name});
+      if (s.ok) return assume(p);
+    }
+    toast(r.data.error || "Failed", true);
+  }
+  function askMfa(p) {
+    const d = $("mfa"); $("mfa-for").textContent = p.name + " needs a code from " + p.mfa_serial; $("mfa-code").value = "";
+    d.showModal();
+    $("mfa-cancel").onclick = () => d.close("cancel");
+    d.onclose = () => { if (d.returnValue === "ok" && $("mfa-code").value) assume(p, $("mfa-code").value); };
+  }
+
+  $("q").addEventListener("input", render);
+  $("b-console").onclick = async () => {
+    const w = window.open("about:blank", "_blank");
+    const r = await api("/api/console", {});
+    if (r.ok && w) { w.opener = null; w.location = r.data.url; toast("Console opened in a new tab"); }
+    else { if (w) w.close(); toast(r.data.error || "Could not make a console link", true); }
+  };
+  $("b-copy").onclick = async () => {
+    const r = await api("/api/exports", {});
+    if (!r.ok) return toast(r.data.error || "Failed", true);
+    try { await navigator.clipboard.writeText(r.data.exports); toast("Exports copied. Paste them into a terminal."); }
+    catch { toast("Your browser blocked the clipboard", true); }
+  };
+  $("b-who").onclick = async () => { const r = await api("/api/status"); if (r.ok) { showStatus(r.data); toast(r.data.arn || "No role"); } };
+  $("b-clear").onclick = async () => { const r = await api("/api/clear", {}); showStatus(r.data); toast("Forgotten. The CLI's cache still holds it until it expires."); };
+
+  (async () => {
+    if (!token) { render(); return; }
+    const r = await api("/api/profiles");
+    if (!r.ok) { toast("This page's key is wrong or old: open the link awsr-py web printed", true); render(); return; }
+    profiles = r.data.profiles;
+    const s = await api("/api/status"); showStatus(s.data);
+    setInterval(tick, 1000);
+  })();
+})();
+</script>
+</body>
+</html>

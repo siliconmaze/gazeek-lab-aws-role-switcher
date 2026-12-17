@@ -1,0 +1,52 @@
+# A team's ~/.aws/config, as awsr reads it. Copy the parts you need into your own ~/.aws/config.
+# Account 111122223333 is AWS's documentation example; use your own account IDs.
+# awsr_env is awsr's own setting (prod, staging, dev, sandbox); the AWS CLI ignores it.
+
+# ---- Design used by most teams: IAM Identity Center (one sign-in, many accounts) ----
+[sso-session acme]
+sso_start_url = https://acme.awsapps.com/start
+sso_region = eu-west-2
+sso_registration_scopes = sso:account:access
+
+[profile dev-admin]
+sso_session = acme
+sso_account_id = 111122223333
+sso_role_name = AdministratorAccess
+region = eu-west-2
+awsr_env = dev
+
+[profile staging-developer]
+sso_session = acme
+sso_account_id = 222233334444
+sso_role_name = PowerUserAccess
+region = eu-west-2
+awsr_env = staging
+
+[profile prod-readonly]
+sso_session = acme
+sso_account_id = 444455556666
+sso_role_name = ReadOnlyAccess
+region = eu-west-2
+awsr_env = prod
+
+# ---- The role ladder: a read-only identity that steps up to a bigger role, with MFA ----
+# team-readonly is an IAM user's keys in ~/.aws/credentials (the older pattern; prefer Identity Center).
+[profile team-readonly]
+region = eu-west-2
+awsr_env = dev
+
+[profile team-admin]
+role_arn = arn:aws:iam::111122223333:role/team-admin
+source_profile = team-readonly
+mfa_serial = arn:aws:iam::111122223333:mfa/alex   # per person: each teammate sets their own device
+duration_seconds = 3600
+region = eu-west-2
+awsr_env = dev
+
+# ---- Role chaining: an Identity Center role assumes a role in another account (one hour at most) ----
+[profile prod-deployer]
+role_arn = arn:aws:iam::444455556666:role/deployer
+source_profile = prod-readonly
+role_session_name = alex-deploy
+region = eu-west-2
+awsr_env = prod

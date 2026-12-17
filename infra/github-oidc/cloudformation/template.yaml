@@ -1,0 +1,311 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  GitHub Actions OIDC bootstrap for the AWS role switcher portal: the GitHub identity provider (optional), a deploy
+  role for one repo's one environment, a read-only plan role for its pull requests, and the permissions boundary they
+  and every role they create must carry. The same resources as ../terraform: pick one.
+
+Parameters:
+  GitHubOwner:
+    Type: String
+    Default: siliconmaze
+  GitHubRepo:
+    Type: String
+    Default: gazeek-lab-aws-role-switcher
+  GitHubEnvironment:
+    Type: String
+    Default: dev
+    Description: The GitHub environment whose jobs may deploy. Give it required reviewers in the repo's settings.
+  ResourcePrefix:
+    Type: String
+    Default: gazeek-dev-role-switcher
+    AllowedPattern: "^[a-z0-9-]{3,40}$"
+  CreateOidcProvider:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: An account has one provider per URL. Use false if token.actions.githubusercontent.com is already there.
+  StateBucket:
+    Type: String
+    Description: The S3 bucket that holds Terraform state (as in backend.hcl).
+  StateKeyPrefix:
+    Type: String
+    Default: tfstate/role-switcher/
+  ProjectTag:
+    Type: String
+    Default: gazeek
+  EnvironmentTag:
+    Type: String
+    Default: dev
+
+Conditions:
+  MakeProvider: !Equals [!Ref CreateOidcProvider, "true"]
+
+Resources:
+  # No thumbprint: for GitHub's provider IAM checks the certificate against its own trusted root CAs.
+  GitHubProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: MakeProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+      Tags:
+        - { Key: Project, Value: !Ref ProjectTag }
+        - { Key: Environment, Value: !Ref EnvironmentTag }
+        - { Key: Provisioner, Value: !Ref ProjectTag }
+
+  Boundary:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub "${ResourcePrefix}-boundary"
+      Description: Ceiling for the role switcher's CI roles and every role they create.
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: CeilingServices
+            Effect: Allow
+            Action: ["s3:*", "iam:*", "lambda:*", "logs:*", "apigateway:*", "cognito-idp:*", "cloudfront:*", "sts:*"]
+            Resource: "*"
+          - Sid: ThisRegionOnly
+            Effect: Deny
+            NotAction: ["iam:*", "sts:*", "cloudfront:*", "s3:ListAllMyBuckets"]
+            Resource: "*"
+            Condition:
+              StringNotEquals: { "aws:RequestedRegion": !Ref "AWS::Region" }
+          - Sid: NoLongTermKeysOrUsers
+            Effect: Deny
+            Action: ["iam:CreateUser", "iam:CreateAccessKey", "iam:CreateLoginProfile", "iam:UpdateLoginProfile", "iam:CreateServiceSpecificCredential"]
+            Resource: "*"
+          - Sid: NewRolesCarryThisBoundary
+            Effect: Deny
+            Action: ["iam:CreateRole", "iam:PutRolePermissionsBoundary"]
+            Resource: "*"
+            Condition:
+              StringNotEquals: { "iam:PermissionsBoundary": !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/${ResourcePrefix}-boundary" }
+          - Sid: BoundaryStays
+            Effect: Deny
+            Action: iam:DeleteRolePermissionsBoundary
+            Resource: "*"
+          - Sid: CannotChangeCiRolesOrThisBoundary
+            Effect: Deny
+            Action:
+              - iam:UpdateAssumeRolePolicy
+              - iam:PutRolePolicy
+              - iam:DeleteRolePolicy
+              - iam:AttachRolePolicy
+              - iam:DetachRolePolicy
+              - iam:DeleteRole
+              - iam:UpdateRole
+              - iam:TagRole
+              - iam:UntagRole
+              - iam:CreatePolicyVersion
+              - iam:DeletePolicyVersion
+              - iam:SetDefaultPolicyVersion
+              - iam:DeletePolicy
+            Resource:
+              - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${ResourcePrefix}-gha-*"
+              - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/${ResourcePrefix}-boundary"
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${ResourcePrefix}-gha-deploy"
+      Description: !Sub "GitHub Actions: deploys the role switcher portal from ${GitHubOwner}/${GitHubRepo}, environment ${GitHubEnvironment} only."
+      MaxSessionDuration: 3600
+      PermissionsBoundary: !Ref Boundary
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: sts:AssumeRoleWithWebIdentity
+            Principal:
+              Federated: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com"
+            Condition:
+              StringEquals:
+                "token.actions.githubusercontent.com:aud": sts.amazonaws.com
+                "token.actions.githubusercontent.com:sub": !Sub "repo:${GitHubOwner}/${GitHubRepo}:environment:${GitHubEnvironment}"
+      Tags:
+        - { Key: Project, Value: !Ref ProjectTag }
+        - { Key: Environment, Value: !Ref EnvironmentTag }
+        - { Key: Provisioner, Value: !Ref ProjectTag }
+      Policies:
+        - PolicyName: deploy-role-switcher
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: StateList
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !Sub "arn:${AWS::Partition}:s3:::${StateBucket}"
+                Condition:
+                  StringLike: { "s3:prefix": !Sub "${StateKeyPrefix}*" }
+              - Sid: StateReadWriteAndLock
+                Effect: Allow
+                Action: ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+                Resource: !Sub "arn:${AWS::Partition}:s3:::${StateBucket}/${StateKeyPrefix}*"
+              - Sid: SiteBuckets
+                Effect: Allow
+                Action: s3:*
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:s3:::${ResourcePrefix}-*"
+                  - !Sub "arn:${AWS::Partition}:s3:::${ResourcePrefix}-*/*"
+              - Sid: CreateRolesOnlyWithBoundary
+                Effect: Allow
+                Action: ["iam:CreateRole", "iam:PutRolePermissionsBoundary"]
+                Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${ResourcePrefix}-*"
+                Condition:
+                  StringEquals: { "iam:PermissionsBoundary": !Ref Boundary }
+              - Sid: ManageOwnRoles
+                Effect: Allow
+                Action:
+                  - iam:GetRole
+                  - iam:DeleteRole
+                  - iam:UpdateRole
+                  - iam:UpdateRoleDescription
+                  - iam:UpdateAssumeRolePolicy
+                  - iam:TagRole
+                  - iam:UntagRole
+                  - iam:ListRoleTags
+                  - iam:GetRolePolicy
+                  - iam:PutRolePolicy
+                  - iam:DeleteRolePolicy
+                  - iam:ListRolePolicies
+                  - iam:ListAttachedRolePolicies
+                  - iam:ListInstanceProfilesForRole
+                Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${ResourcePrefix}-*"
+              - Sid: PassOnlyTheApiRoleToLambda
+                Effect: Allow
+                Action: iam:PassRole
+                Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${ResourcePrefix}-api"
+                Condition:
+                  StringEquals: { "iam:PassedToService": lambda.amazonaws.com }
+              - Sid: ReadOidcProvider
+                Effect: Allow
+                Action: ["iam:GetOpenIDConnectProvider", "iam:GetPolicy", "iam:GetPolicyVersion"]
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com"
+                  - !Ref Boundary
+              - Sid: OwnFunctions
+                Effect: Allow
+                Action: lambda:*
+                Resource: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${ResourcePrefix}-*"
+              - Sid: OwnLogGroups
+                Effect: Allow
+                Action: logs:*
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${ResourcePrefix}-*"
+                  - !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/apigateway/${ResourcePrefix}-*"
+                  - !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${ResourcePrefix}-*:*"
+                  - !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/apigateway/${ResourcePrefix}-*:*"
+              - Sid: LogsAccountLevel
+                Effect: Allow
+                Action:
+                  - logs:DescribeLogGroups
+                  - logs:CreateLogDelivery
+                  - logs:GetLogDelivery
+                  - logs:UpdateLogDelivery
+                  - logs:DeleteLogDelivery
+                  - logs:ListLogDeliveries
+                  - logs:PutResourcePolicy
+                  - logs:DescribeResourcePolicies
+                Resource: "*"
+              - Sid: HttpApisInThisRegion
+                Effect: Allow
+                Action: ["apigateway:GET", "apigateway:POST", "apigateway:PUT", "apigateway:PATCH", "apigateway:DELETE"]
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}::/apis"
+                  - !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}::/apis/*"
+                  - !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}::/tags/*"
+              - Sid: UserPoolsInThisRegion
+                Effect: Allow
+                Action: cognito-idp:*
+                Resource: !Sub "arn:${AWS::Partition}:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/*"
+              - Sid: CognitoAccountLevel
+                Effect: Allow
+                Action: ["cognito-idp:CreateUserPool", "cognito-idp:DescribeUserPoolDomain", "cognito-idp:ListUserPools", "cognito-idp:TagResource"]
+                Resource: "*"
+              - Sid: CloudFront
+                Effect: Allow
+                Action:
+                  - cloudfront:UpdateDistribution
+                  - cloudfront:DeleteDistribution
+                  - cloudfront:CreateInvalidation
+                  - cloudfront:UntagResource
+                Resource: !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/*"
+                Condition:
+                  StringEquals: { "aws:ResourceTag/Project": !Ref ProjectTag }
+              - Sid: CloudFrontCreateAndRead
+                Effect: Allow
+                Action:
+                  - cloudfront:CreateDistribution
+                  - cloudfront:TagResource
+                  - cloudfront:Get*
+                  - cloudfront:List*
+                  - cloudfront:CreateOriginAccessControl
+                  - cloudfront:UpdateOriginAccessControl
+                  - cloudfront:DeleteOriginAccessControl
+                  - cloudfront:CreateResponseHeadersPolicy
+                  - cloudfront:UpdateResponseHeadersPolicy
+                  - cloudfront:DeleteResponseHeadersPolicy
+                Resource: "*"
+
+  PlanRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${ResourcePrefix}-gha-plan"
+      Description: !Sub "GitHub Actions: terraform plan for pull requests in ${GitHubOwner}/${GitHubRepo}. Read-only."
+      MaxSessionDuration: 3600
+      PermissionsBoundary: !Ref Boundary
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: sts:AssumeRoleWithWebIdentity
+            Principal:
+              Federated: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com"
+            Condition:
+              StringEquals:
+                "token.actions.githubusercontent.com:aud": sts.amazonaws.com
+                "token.actions.githubusercontent.com:sub": !Sub "repo:${GitHubOwner}/${GitHubRepo}:pull_request"
+      Tags:
+        - { Key: Project, Value: !Ref ProjectTag }
+        - { Key: Environment, Value: !Ref EnvironmentTag }
+        - { Key: Provisioner, Value: !Ref ProjectTag }
+      Policies:
+        - PolicyName: plan-role-switcher
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: StateList
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !Sub "arn:${AWS::Partition}:s3:::${StateBucket}"
+                Condition:
+                  StringLike: { "s3:prefix": !Sub "${StateKeyPrefix}*" }
+              - Sid: StateRead
+                Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub "arn:${AWS::Partition}:s3:::${StateBucket}/${StateKeyPrefix}*"
+              - Sid: ReadOwnResources
+                Effect: Allow
+                Action: ["s3:Get*", "s3:List*", "iam:Get*", "iam:List*", "lambda:Get*", "lambda:List*", "logs:Describe*", "logs:List*"]
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:s3:::${ResourcePrefix}-*"
+                  - !Sub "arn:${AWS::Partition}:s3:::${ResourcePrefix}-*/*"
+                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${ResourcePrefix}-*"
+                  - !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${ResourcePrefix}-*"
+                  - !Ref Boundary
+                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com"
+                  - !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${ResourcePrefix}-*"
+                  - !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/apigateway/${ResourcePrefix}-*"
+              - Sid: ReadIdBasedResources
+                Effect: Allow
+                Action: ["apigateway:GET", "cognito-idp:Describe*", "cognito-idp:Get*", "cognito-idp:List*", "cloudfront:Get*", "cloudfront:List*", "logs:DescribeLogGroups"]
+                Resource: "*"
+
+Outputs:
+  DeployRoleArn:
+    Value: !GetAtt DeployRole.Arn
+  PlanRoleArn:
+    Value: !GetAtt PlanRole.Arn
+  PermissionsBoundaryArn:
+    Value: !Ref Boundary

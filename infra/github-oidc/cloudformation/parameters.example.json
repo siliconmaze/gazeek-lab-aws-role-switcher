@@ -1,0 +1,9 @@
+[
+  { "ParameterKey": "GitHubOwner", "ParameterValue": "siliconmaze" },
+  { "ParameterKey": "GitHubRepo", "ParameterValue": "gazeek-lab-aws-role-switcher" },
+  { "ParameterKey": "GitHubEnvironment", "ParameterValue": "dev" },
+  { "ParameterKey": "ResourcePrefix", "ParameterValue": "gazeek-dev-role-switcher" },
+  { "ParameterKey": "CreateOidcProvider", "ParameterValue": "true" },
+  { "ParameterKey": "StateBucket", "ParameterValue": "my-terraform-state-111122223333-eu-west-2" },
+  { "ParameterKey": "StateKeyPrefix", "ParameterValue": "tfstate/role-switcher/" }
+]

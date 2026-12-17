@@ -1,0 +1,25 @@
+{
+  "_comment": "Which Cognito group may assume which role. {account_id} is filled in by the function from its ACCOUNT_ID variable, so no account id is kept in git. Add a role here and to infra/demo-roles; add a group in infra/portal.",
+  "roles": [
+    {
+      "id": "demo-readonly",
+      "label": "Demo read-only",
+      "env": "dev",
+      "account": "{account_id}",
+      "region": "eu-west-2",
+      "arn": "arn:aws:iam::{account_id}:role/gazeek-dev-role-switcher-demo-readonly",
+      "description": "Can only ask who it is. Safe to try.",
+      "groups": ["readonly", "developers"]
+    },
+    {
+      "id": "demo-dev",
+      "label": "Demo developer",
+      "env": "dev",
+      "account": "{account_id}",
+      "region": "eu-west-2",
+      "arn": "arn:aws:iam::{account_id}:role/gazeek-dev-role-switcher-demo-dev",
+      "description": "Can also list S3 buckets. Only the developers group gets it.",
+      "groups": ["developers"]
+    }
+  ]
+}

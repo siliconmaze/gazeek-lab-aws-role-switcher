@@ -1,0 +1,24 @@
+Real AWS test, 17 Dec 2026 23:04 UTC, Region eu-west-2
+created  arn:aws:iam::111122223333:role/gazeek-dev-role-switcher-test
+-- bash: source bash/awsr.sh; awsr gazeek-dev-test
+ gazeek-dev-test  arn:aws:sts::111122223333:assumed-role/gazeek-dev-role-switcher-test/awsr-real-test
+  key ASIA****  expires in 59m 59s
+prompt: [30;42m[dev gazeek-dev-test 59m][0m 
+expires: 2026-12-18T00:05:05+00:00
+console: https://signin.aws.amazon.com/federation?Action=login&Issuer=https%3A%2F%2Fgazeek.com%2Fblog%2Faws-role-switcher-cli&Destination=https%3A%2F%2Feu-west... (1702 characters)
+-- python: awsr-py
+arn:aws:sts::111122223333:assumed-role/gazeek-dev-role-switcher-test/awsr-real-test
+account 111122223333  key ASIA****XXXX  expires in 59m 58s
+{
+  "Account": "111122223333",
+  "Arn": "arn:aws:sts::111122223333:assumed-role/gazeek-dev-role-switcher-test/awsr-real-test",
+  "UserId": "AROA<redacted>:awsr-real-test",
+  "Profile": "gazeek-dev-test",
+  "SecondsLeft": 3598
+}
+exported: AWSR_PROFILE=gazeek-dev-test AWS_REGION=eu-west-2 expiry=2026-12-18T00:05:05Z
+arn:aws:sts::111122223333:assumed-role/gazeek-dev-role-switcher-test/awsr-real-test
+console: https://signin.aws.amazon.com/federation?Action=login&Issuer=https%3A%2F%2Fgazeek.com%2Fblog%2Faws-role-switcher-cli&Destination=https%3A%2F%2Feu-west-2.console.aws.amazon.com%2Fconsole%2Fhome%3Fregion%3Deu-west
+console URL host and action: signin.aws.amazon.com login token-length 1476
+deleted  role gazeek-dev-role-switcher-test
+get-role NoSuchEntity

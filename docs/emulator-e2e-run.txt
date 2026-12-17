@@ -1,0 +1,53 @@
+AWS Emulator on :9297  (17 Dec 2026 23:05 UTC)
+  PASS  IAM CreateRole x3
+-- bash: source bash/awsr.sh
+     | 3
+     | ARN=arn:aws:sts::000000000000:assumed-role/awsr-e2e-dev-admin/botocore-session-1797548717
+     | PROFILE=dev-admin ENV=dev EXP=set LEFT=3599
+     | BADGE=[30;42m[dev dev-admin 59m][0m 
+     | CHAIN=arn:aws:sts::000000000000:assumed-role/awsr-e2e-deployer/e2e-deploy
+     | BADGE2=[1;37;41m[prod prod-deployer 59m][0m 
+     | MENU=prod-readonly
+     | CLEARED=none
+     | awsr: no profile named 'nope' in ./e2e/.run/home/.aws/config
+  PASS  bash: awsr ls shows the 3 profiles
+  PASS  bash: awsr dev-admin assumes the role
+  PASS  bash: profile, env and expiry exported
+  PASS  bash: prompt badge
+  PASS  bash: role chain prod-readonly -> deployer
+  PASS  bash: production badge
+  PASS  bash: console URL from the federation flow
+  PASS  bash: numbered menu without fzf
+  PASS  bash: awsr clear
+  PASS  bash: unknown profile is refused
+-- zsh: source bash/awsr.sh
+     | 3
+     | ARN=arn:aws:sts::000000000000:assumed-role/awsr-e2e-dev-admin/botocore-session-1797548717
+     | PROFILE=dev-admin ENV=dev EXP=set LEFT=3596
+     | BADGE=%{[30;42m%}[dev dev-admin 59m]%{[0m%} 
+     | CHAIN=arn:aws:sts::000000000000:assumed-role/awsr-e2e-deployer/e2e-deploy
+     | BADGE2=%{[1;37;41m%}[prod prod-deployer 59m]%{[0m%} 
+     | MENU=prod-readonly
+     | CLEARED=none
+     | awsr: no profile named 'nope' in ./e2e/.run/home/.aws/config
+  PASS  zsh: awsr ls shows the 3 profiles
+  PASS  zsh: awsr dev-admin assumes the role
+  PASS  zsh: profile, env and expiry exported
+  PASS  zsh: prompt badge
+  PASS  zsh: role chain prod-readonly -> deployer
+  PASS  zsh: production badge
+  PASS  zsh: console URL from the federation flow
+  PASS  zsh: numbered menu without fzf
+  PASS  zsh: awsr clear
+  PASS  zsh: unknown profile is refused
+-- python: awsr-py
+  PASS  awsr-py list --json
+     | arn:aws:sts::000000000000:assumed-role/awsr-e2e-dev-admin/botocore-session-1797548717
+     | P=dev-admin
+  PASS  awsr-py assume --export, eval, then the AWS CLI uses it
+  PASS  awsr-py whoami --json for the chained profile
+  PASS  awsr-py assume --json is credential_process format
+  PASS  awsr-py console (stub federation endpoint)
+  PASS  the CLI cache holds the assumed roles (no credentials file written)
+  PASS  federation stub saw a well-formed session every time
+-- 28 passed, 0 failed

@@ -1,0 +1,95 @@
+# Pull requests: check everything, then show what Terraform would change.
+# The AWS part runs only for branches of this repo: a pull request from a fork gets no OIDC token for it, and the
+# plan role trusts only repo:<owner>/<repo>:pull_request. No AWS keys are stored in GitHub; the role ARNs and the state
+# bucket are GitHub secrets only so the public logs mask the account number. The summary lists resource addresses only.
+name: plan
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plan-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  TF_IN_AUTOMATION: "1"
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.15.4
+      - name: No secrets or account ids in the repo
+        run: scripts/check-secrets.sh
+      - name: terraform fmt
+        run: terraform fmt -check -recursive infra
+      - name: terraform validate
+        run: |
+          for root in infra/demo-roles infra/portal infra/github-oidc/terraform; do
+            terraform -chdir="$root" init -backend=false -input=false >/dev/null
+            terraform -chdir="$root" validate
+          done
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: cfn-lint
+        run: pip install --quiet cfn-lint && cfn-lint infra/github-oidc/cloudformation/template.yaml
+      - name: Lambda tests
+        run: |
+          pip install --quiet -r api/requirements-dev.txt
+          python -m pytest -q api
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Build the page
+        working-directory: web
+        run: npm ci --no-audit --no-fund && npm run build
+
+  plan:
+    needs: checks
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # lets this job ask GitHub for its OIDC token
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.15.4
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_PLAN_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: plan-pr-${{ github.event.pull_request.number }}
+      - name: terraform plan
+        env:
+          TF_VAR_permissions_boundary_arn: ${{ secrets.PERMISSIONS_BOUNDARY_ARN }}
+          TF_VAR_region: ${{ vars.AWS_REGION }}
+        run: |
+          for root in demo-roles portal; do
+            terraform -chdir="infra/$root" init -input=false \
+              -backend-config="bucket=${{ secrets.TF_STATE_BUCKET }}" \
+              -backend-config="key=tfstate/role-switcher/$root.tfstate" \
+              -backend-config="region=${{ vars.AWS_REGION }}" \
+              -backend-config="encrypt=true" -backend-config="use_lockfile=true" >/dev/null
+            # -lock=false: the plan role may read state but not write the lock file
+            if ! terraform -chdir="infra/$root" plan -input=false -lock=false -no-color -out=tfplan > "plan-$root.txt" 2>&1; then
+              grep -E -A8 '^(Error|│ Error)' "plan-$root.txt" | sed -E 's/[0-9]{12}/************/g'
+              exit 1
+            fi
+            {
+              echo "### terraform plan: $root"
+              echo '```'
+              grep -E '^(Plan:|No changes)|^  # ' "plan-$root.txt" || true
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          done

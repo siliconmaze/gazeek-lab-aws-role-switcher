@@ -1,0 +1,85 @@
+# main: apply the Terraform and publish the page. The job runs in the "dev" environment, so it waits for a required
+# reviewer to approve it, and only a job in that environment matches the deploy role's trust policy
+# (sub = repo:<owner>/<repo>:environment:dev). No AWS keys are stored in GitHub. The role ARNs and the state bucket
+# are kept as GitHub secrets only so the public logs mask the account number; none of them is a credential.
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+
+env:
+  TF_IN_AUTOMATION: "1"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: scripts/check-secrets.sh
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet -r api/requirements-dev.txt && python -m pytest -q api
+
+  deploy:
+    needs: test
+    # Off until the AWS side exists: scripts/set-github-vars.sh sets DEPLOY_ENABLED=true after the OIDC bootstrap,
+    # so a fork or a fresh clone never tries to deploy.
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TF_VAR_permissions_boundary_arn: ${{ secrets.PERMISSIONS_BOUNDARY_ARN }}
+      TF_VAR_region: ${{ vars.AWS_REGION }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.15.4
+          terraform_wrapper: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: deploy-${{ github.run_id }}
+      - name: terraform apply
+        run: |
+          for root in demo-roles portal; do
+            terraform -chdir="infra/$root" init -input=false \
+              -backend-config="bucket=${{ secrets.TF_STATE_BUCKET }}" \
+              -backend-config="key=tfstate/role-switcher/$root.tfstate" \
+              -backend-config="region=${{ vars.AWS_REGION }}" \
+              -backend-config="encrypt=true" -backend-config="use_lockfile=true" >/dev/null
+            # Public repo, public logs: keep only the summary and blank out 12-digit account numbers.
+            if ! terraform -chdir="infra/$root" apply -input=false -auto-approve -no-color > "apply-$root.log" 2>&1; then
+              grep -E -A8 '^(Error|│ Error)' "apply-$root.log" | sed -E 's/[0-9]{12}/************/g'
+              exit 1
+            fi
+            grep -E '^Apply complete' "apply-$root.log"
+          done
+      - name: Build the page
+        working-directory: web
+        run: npm ci --no-audit --no-fund && npm run build
+      - name: Publish the page
+        run: |
+          bucket=$(terraform -chdir=infra/portal output -raw site_bucket)
+          dist=$(terraform -chdir=infra/portal output -raw distribution_id)
+          aws s3 sync web/dist/assets "s3://$bucket/assets" --only-show-errors --delete --cache-control "public,max-age=31536000,immutable"
+          aws s3 cp web/dist/index.html "s3://$bucket/index.html" --only-show-errors --cache-control "no-cache" --content-type "text/html"
+          aws cloudfront create-invalidation --distribution-id "$dist" --paths "/index.html" "/config.json" >/dev/null
+          echo "Portal: $(terraform -chdir=infra/portal output -raw site_url)" >> "$GITHUB_STEP_SUMMARY"

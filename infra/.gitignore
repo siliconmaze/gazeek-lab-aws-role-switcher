@@ -1,0 +1,12 @@
+# Local, per-account files: never in git (the repo is public). Only the *.example versions are committed.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+terraform.tfvars
+backend.hcl
+*.auto.tfvars
+crash.log
+.test-user.local
+github-oidc/cloudformation/parameters.json
