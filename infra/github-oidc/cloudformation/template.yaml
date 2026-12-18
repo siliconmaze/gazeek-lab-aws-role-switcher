@@ -11,6 +11,13 @@ Parameters:
   GitHubRepo:
     Type: String
     Default: gazeek-lab-aws-role-switcher
+  GitHubSubjectPrefix:
+    Type: String
+    Default: ""
+    Description: >-
+      The start of the repo's OIDC subject as GitHub reports it (gh api repos/OWNER/REPO/actions/oidc/customization/sub
+      --jq .sub_claim_prefix). Repos created after 15 Jul 2026 use repo:OWNER@OWNER-ID/REPO@REPO-ID. Empty means the
+      older name-only form repo:OWNER/REPO.
   GitHubEnvironment:
     Type: String
     Default: dev
@@ -38,6 +45,7 @@ Parameters:
     Default: dev
 
 Conditions:
+  NameOnlySubject: !Equals [!Ref GitHubSubjectPrefix, ""]
   MakeProvider: !Equals [!Ref CreateOidcProvider, "true"]
 
 Resources:
@@ -122,7 +130,10 @@ Resources:
             Condition:
               StringEquals:
                 "token.actions.githubusercontent.com:aud": sts.amazonaws.com
-                "token.actions.githubusercontent.com:sub": !Sub "repo:${GitHubOwner}/${GitHubRepo}:environment:${GitHubEnvironment}"
+                "token.actions.githubusercontent.com:sub": !If
+                  - NameOnlySubject
+                  - !Sub "repo:${GitHubOwner}/${GitHubRepo}:environment:${GitHubEnvironment}"
+                  - !Sub "${GitHubSubjectPrefix}:environment:${GitHubEnvironment}"
       Tags:
         - { Key: Project, Value: !Ref ProjectTag }
         - { Key: Environment, Value: !Ref EnvironmentTag }
@@ -265,7 +276,10 @@ Resources:
             Condition:
               StringEquals:
                 "token.actions.githubusercontent.com:aud": sts.amazonaws.com
-                "token.actions.githubusercontent.com:sub": !Sub "repo:${GitHubOwner}/${GitHubRepo}:pull_request"
+                "token.actions.githubusercontent.com:sub": !If
+                  - NameOnlySubject
+                  - !Sub "repo:${GitHubOwner}/${GitHubRepo}:pull_request"
+                  - !Sub "${GitHubSubjectPrefix}:pull_request"
       Tags:
         - { Key: Project, Value: !Ref ProjectTag }
         - { Key: Environment, Value: !Ref EnvironmentTag }

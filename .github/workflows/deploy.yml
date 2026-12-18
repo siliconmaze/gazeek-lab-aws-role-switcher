@@ -1,6 +1,6 @@
 # main: apply the Terraform and publish the page. The job runs in the "dev" environment, so it waits for a required
 # reviewer to approve it, and only a job in that environment matches the deploy role's trust policy
-# (sub = repo:<owner>/<repo>:environment:dev). No AWS keys are stored in GitHub. The role ARNs and the state bucket
+# (sub = <subject prefix>:environment:dev, see github_subject_prefix). No AWS keys are stored in GitHub. The role ARNs and the state bucket
 # are kept as GitHub secrets only so the public logs mask the account number; none of them is a credential.
 name: deploy
 

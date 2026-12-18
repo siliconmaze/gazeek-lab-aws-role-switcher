@@ -76,6 +76,7 @@ function mock(method: string, path: string, body: unknown, tokens: Tokens): Prom
     `export AWS_SECRET_ACCESS_KEY=${secret}`,
     `export AWS_SESSION_TOKEN=${token}`,
     `export AWS_CREDENTIAL_EXPIRATION=${exp}`,
+    ": 'AWSR_PROFILE and AWSR_ENV are for the awsr tool (prompt colour, whoami), not standard AWS variables. AWS ignores them.'",
     `export AWSR_PROFILE=${role.id}`,
     `export AWSR_ENV=${role.env}`,
     "export AWS_REGION=eu-west-2",

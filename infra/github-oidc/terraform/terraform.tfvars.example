@@ -4,6 +4,9 @@ prefix             = "gazeek-dev-role-switcher"
 github_owner       = "siliconmaze"
 github_repo        = "gazeek-lab-aws-role-switcher"
 github_environment = "dev"
+# gh api repos/OWNER/REPO/actions/oidc/customization/sub --jq .sub_claim_prefix
+# (repos made after 15 Jul 2026: repo:OWNER@OWNER-ID/REPO@REPO-ID; leave empty for the name-only form)
+github_subject_prefix = ""
 state_bucket       = "my-terraform-state-111122223333-eu-west-2"
 # false if the account already has token.actions.githubusercontent.com (aws iam list-open-id-connect-providers)
 create_oidc_provider = true

@@ -1,6 +1,6 @@
 # Pull requests: check everything, then show what Terraform would change.
 # The AWS part runs only for branches of this repo: a pull request from a fork gets no OIDC token for it, and the
-# plan role trusts only repo:<owner>/<repo>:pull_request. No AWS keys are stored in GitHub; the role ARNs and the state
+# plan role trusts only <subject prefix>:pull_request. No AWS keys are stored in GitHub; the role ARNs and the state
 # bucket are GitHub secrets only so the public logs mask the account number. The summary lists resource addresses only.
 name: plan
 

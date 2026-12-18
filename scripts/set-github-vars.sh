@@ -6,8 +6,8 @@
 set -euo pipefail
 tool=$(cd "$(dirname "$0")/.." && pwd)
 repo=${1:-siliconmaze/gazeek-lab-aws-role-switcher}
-tfvar() { grep -E "^\s*$2\s*=" "$tool/infra/$1/terraform.tfvars" | head -1 | sed -E 's/[^=]*=\s*"?([^"]*)"?.*/\1/'; }
-hcl() { grep -E "^\s*$1\s*=" "$tool/infra/portal/backend.hcl" | head -1 | sed -E 's/[^=]*=\s*"?([^"]*)"?.*/\1/'; }
+tfvar() { grep -E "^[[:space:]]*$2[[:space:]]*=" "$tool/infra/$1/terraform.tfvars" | head -1 | sed -E 's/[^=]*=[[:space:]]*"?([^"]*)"?.*/\1/'; }
+hcl() { grep -E "^[[:space:]]*$1[[:space:]]*=" "$tool/infra/portal/backend.hcl" | head -1 | sed -E 's/[^=]*=[[:space:]]*"?([^"]*)"?.*/\1/'; }
 oidc() { terraform -chdir="$tool/infra/github-oidc/terraform" output -raw "$1"; }
 
 set_var() { echo "  variable $1"; gh variable set "$1" --repo "$repo" --body "$2"; }

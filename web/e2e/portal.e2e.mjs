@@ -41,7 +41,7 @@ async function startServer() {
 }
 
 async function flow(browser, width, height, tag) {
-  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2 });
+  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, colorScheme: "dark" });
   await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: BASE });
   const page = await ctx.newPage();
   const errors = [];
@@ -83,12 +83,26 @@ async function flow(browser, width, height, tag) {
   await page.getByTestId("copy-exports").click();
   const clip = await page.evaluate(() => navigator.clipboard.readText());
   assert(clip.includes("export AWS_SESSION_TOKEN=") && /AWS_SECRET_ACCESS_KEY=mockSecret/.test(clip) && clip.includes("AWSR_ENV=dev"), `${tag}: copy puts the full exports on the clipboard`);
+  await page.evaluate(() => navigator.clipboard.writeText(""));
+  await page.getByTestId("copy-exports-inline").click();
+  const clip2 = await page.evaluate(() => navigator.clipboard.readText());
+  assert(clip2 === clip && (await page.getByTestId("copy-exports-inline").textContent()) === "Copied", `${tag}: the Copy button on the exports box copies the same and says Copied`);
 
   // Who am I
   await page.getByTestId("who-am-i").click();
   const who = await page.getByTestId("whoami").textContent();
   assert(who.includes("gazeek-role-switcher-test") && who.includes("developers") && who.includes("assumed-role/gazeek-dev-role-switcher-demo-dev/"), `${tag}: who am I shows user, groups and the assumed role`);
   await page.screenshot({ path: join(shots, `4-assumed-dev-${tag}.png`), fullPage: true });
+
+  // Theme: the device says dark, so the page starts dark; the sun switches to light, the moon back
+  const themeNow = () => page.evaluate(() => document.documentElement.dataset.theme);
+  assert((await themeNow()) === "dark", `${tag}: follows the device's dark setting`);
+  await page.getByTestId("theme-toggle").click();
+  const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  assert((await themeNow()) === "light" && bg === "rgb(244, 246, 251)" && (await page.getByTestId("theme-toggle").getAttribute("aria-label")) === "Switch to dark theme", `${tag}: the sun switches to the light theme (${bg})`);
+  await page.screenshot({ path: join(shots, `6-light-dev-${tag}.png`), fullPage: true });
+  await page.getByTestId("theme-toggle").click();
+  assert((await themeNow()) === "dark", `${tag}: the moon switches back to dark`);
 
   // Open console: a new tab goes to the federation login URL the API returned
   const [popup] = await Promise.all([ctx.waitForEvent("page"), page.getByTestId("open-console").click()]);
@@ -114,6 +128,14 @@ async function flow(browser, width, height, tag) {
   await page.getByTestId("mock-submit").click();
   await page.getByTestId("role-demo-readonly").waitFor();
   assert((await page.locator("[data-testid^=role-]").count()) === 1, `${tag}: readonly sees only the read-only role`);
+
+  // A chosen theme is kept after a reload, whatever the device says
+  await page.getByTestId("theme-toggle").click();
+  await page.reload();
+  await page.getByTestId("theme-toggle").waitFor();
+  assert((await themeNow()) === "light", `${tag}: the chosen theme survives a reload`);
+  await page.getByTestId("role-demo-readonly").waitFor();
+  await page.screenshot({ path: join(shots, `7-light-roles-${tag}.png`), fullPage: true });
 
   assert(errors.length === 0, `${tag}: no page errors ${errors.join("; ")}`);
   await ctx.close();
