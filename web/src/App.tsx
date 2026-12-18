@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { ThemeToggle } from "./theme";
 import { api, ApiError, type Assumed, type Env, type Me, type Role } from "./api";
 import { handleCallback, signIn, signOut, storedTokens, userOf, type Tokens } from "./auth";
 import { loadConfig, type Config } from "./config";
@@ -51,6 +52,7 @@ function Shell({ children, right }: { children: React.ReactNode; right?: React.R
           <p>AWS role switcher, for the whole team</p>
         </div>
         <div className="spacer" />
+        <ThemeToggle />
         {right}
       </header>
       {children}

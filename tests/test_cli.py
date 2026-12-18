@@ -22,7 +22,10 @@ def test_assume_export_prints_only_shell_lines(capsys):
     assert main(["assume", "team-admin", "--export"]) == 0
     out = capsys.readouterr().out.splitlines()
     assert out[0].startswith("unset ")
-    assert all(line.startswith("export ") for line in out[1:])
+    assert all(line.startswith(("export ", ": '")) for line in out[1:])
+    # The note says AWSR_* are the tool's own, just before them
+    note = out.index(next(line for line in out if line.startswith(": 'AWSR_PROFILE")))
+    assert out[note + 1].startswith("export AWSR_PROFILE=")
     assert any(line.startswith("export AWS_SESSION_TOKEN=") for line in out)
 
 
