@@ -46,6 +46,10 @@ header { display: flex; align-items: center; gap: 12px; margin-bottom: 18px }
 .btn.big { padding: 12px 22px; font-size: 16px }
 .btn.danger { background: transparent; color: var(--muted) }
 .btn.prod { border-color: rgba(239, 68, 68, .6); color: #fecaca }
+.btn.small { padding: 5px 12px; font-size: 13px }
+.exports-box { margin: 14px 0 0 }
+.exports-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; color: var(--muted); font-size: 13px }
+.exports-note { margin: 6px 0 0; color: var(--muted); font-size: 12px }
 .btn:disabled { opacity: .45; cursor: not-allowed }
 .prod-warn { margin-top: 14px; padding: 10px 12px; border-radius: 10px; background: rgba(239, 68, 68, .12); border: 1px solid rgba(239, 68, 68, .45); color: #fecaca; font-size: 13px }
 .session.is-prod { border-color: var(--prod); box-shadow: 0 0 0 1px var(--prod), 0 0 40px rgba(239, 68, 68, .15) }
@@ -71,7 +75,7 @@ header { display: flex; align-items: center; gap: 12px; margin-bottom: 18px }
 .whoami { margin: 16px 0 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; font-size: 13px; padding: 12px; background: var(--panel2); border-radius: 10px; border: 1px solid var(--line) }
 .whoami dt { color: var(--dim) }
 .whoami dd { margin: 0; word-break: break-all }
-.exports { margin: 14px 0 0; padding: 12px; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); white-space: pre-wrap; word-break: break-all; max-height: 220px; overflow: auto }
+.exports { margin: 0; padding: 12px; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); white-space: pre-wrap; word-break: break-all; max-height: 220px; overflow: auto }
 .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: #1e293b; border: 1px solid #334155; color: var(--text); padding: 10px 16px; border-radius: 12px; max-width: 92vw; opacity: 0; transition: opacity .2s; pointer-events: none }
 .toast.show { opacity: 1 }
 .toast.err { border-color: var(--prod) }

@@ -83,6 +83,10 @@ async function flow(browser, width, height, tag) {
   await page.getByTestId("copy-exports").click();
   const clip = await page.evaluate(() => navigator.clipboard.readText());
   assert(clip.includes("export AWS_SESSION_TOKEN=") && /AWS_SECRET_ACCESS_KEY=mockSecret/.test(clip) && clip.includes("AWSR_ENV=dev"), `${tag}: copy puts the full exports on the clipboard`);
+  await page.evaluate(() => navigator.clipboard.writeText(""));
+  await page.getByTestId("copy-exports-inline").click();
+  const clip2 = await page.evaluate(() => navigator.clipboard.readText());
+  assert(clip2 === clip && (await page.getByTestId("copy-exports-inline").textContent()) === "Copied", `${tag}: the Copy button on the exports box copies the same and says Copied`);
 
   // Who am I
   await page.getByTestId("who-am-i").click();

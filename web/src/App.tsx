@@ -91,6 +91,7 @@ function Portal({ cfg, tokens }: { cfg: Config; tokens: Tokens }) {
   const [now, setNow] = useState(Date.now());
   const [toast, setToast] = useState<{ msg: string; err?: boolean } | null>(null);
   const [showWho, setShowWho] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   const say = (msg: string, err = false) => {
     setToast({ msg, err });
@@ -157,7 +158,9 @@ function Portal({ cfg, tokens }: { cfg: Config; tokens: Tokens }) {
     if (!session) return;
     try {
       await navigator.clipboard.writeText(session.exports);
-      say("Exports copied. Paste them into a terminal.");
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2500);
+      say("Copied. Paste into a bash or zsh terminal, then run aws commands as this role.");
     } catch {
       say("The browser would not copy. Select the text and copy it yourself.", true);
     }
@@ -252,7 +255,7 @@ function Portal({ cfg, tokens }: { cfg: Config; tokens: Tokens }) {
               {busy === "console" ? "Opening…" : "Open console"}
             </button>
             <button className="btn" disabled={!session} onClick={copyExports} data-testid="copy-exports">
-              Copy exports
+              {copied ? "Copied" : "Copy for CLI"}
             </button>
             <button className="btn" onClick={() => setShowWho((v) => !v)} data-testid="who-am-i" aria-expanded={showWho}>
               Who am I
@@ -274,9 +277,18 @@ function Portal({ cfg, tokens }: { cfg: Config; tokens: Tokens }) {
             </dl>
           )}
           {session && (
-            <pre className="exports" aria-label="Shell exports, secrets hidden" data-testid="exports">
-              {mask(session.exports)}
-            </pre>
+            <div className="exports-box">
+              <div className="exports-head">
+                <span>For your terminal (bash, zsh)</span>
+                <button className="btn small" onClick={copyExports} data-testid="copy-exports-inline" aria-label="Copy the exports for your terminal">
+                  {copied ? "Copied" : "Copy"}
+                </button>
+              </div>
+              <pre className="exports" aria-label="Shell exports, secrets hidden" data-testid="exports">
+                {mask(session.exports)}
+              </pre>
+              <p className="exports-note">The copy has the full keys; they are hidden here only.</p>
+            </div>
           )}
         </aside>
       </div>
